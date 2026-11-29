@@ -483,7 +483,11 @@ pub fn value_label(h: &dyn ClientHost, o: &Opt) -> String {
         "theme_style" => return crate::theme::style_label(h),
         _ => {}
     }
-    let value = opt(h, o.key);
+    value_text(h, o, &opt(h, o.key))
+}
+
+/// A value of an option as its button says it, whichever value it is (`Custom` for a dragged position).
+pub fn value_text(h: &dyn ClientHost, o: &Opt, value: &str) -> String {
     if value.starts_with("custom:") {
         return "Custom".to_owned();
     }
@@ -491,8 +495,8 @@ pub fn value_label(h: &dyn ClientHost, o: &Opt) -> String {
         .values
         .iter()
         .find(|(v, _)| *v == value)
-        .map_or(value.as_str(), |(_, l)| *l);
-    match value_lang_key(o.key, &value) {
+        .map_or(value, |(_, l)| *l);
+    match value_lang_key(o.key, value) {
         Some(key) => tr(h, &key, english),
         None => english.to_owned(),
     }

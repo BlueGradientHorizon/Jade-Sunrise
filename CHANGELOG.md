@@ -5,6 +5,12 @@
 - Speed and jump factor lines, the `POI:` line and mobs' sitting pose now read the game's own values.
 - Icons use the game's pick results (a block's pick-block item, an entity's pick result).
 - Options › Mods' Config button opens Jade's config screens.
+- Fire ignite and burn odds lines for blocks.
+- Mod names come from the installed mods.
+- An entity's icon falls back to the game's pick result, and a block's to the player's pick-block stack, without Jade on the server.
+- "Edit ignore list in Files…" opens the config folder.
+- Config screens are built from Sunrise's screen widgets and page their rows (scrolling waits on sunrise-org/sunrise#7273).
+- Updated to Sunrise `main` 1427a62e9c59: collision context and clip outcome for the look-at ray.
 
 - Rebuilt against Sunrise Dev 1: scoped GUI drawing, `/jadec` as a client command with its own executor, config files
   through `config/`, fluid, tag, passenger and effect reads on the current host API.

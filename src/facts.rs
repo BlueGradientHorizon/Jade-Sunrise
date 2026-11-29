@@ -8,8 +8,7 @@
 //!   `ServerHandshakePacket.shearableBlocks` does.
 //!
 //! The speed and jump factors come from `BlockStates::speed_factor` and `jump_factor` (the block's declared values).
-//! Fire's ignite and burn odds have no read in the mod API yet, so their `BlockPropertiesProvider` lines are left out
-//! (see jade-facts.md).
+//! Fire's ignite and burn odds are read per state through `LevelRef::fire_odds` where the overlay builds its lines.
 
 use mod_api::serde_json::Value;
 use mod_api::*;

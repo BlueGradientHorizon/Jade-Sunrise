@@ -150,67 +150,10 @@ impl Hooks for Mod {
         );
     }
 
-    fn screen_render_post(&self, host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
-        config_ui::draw(host, event.draw, event.screen);
-    }
-
-    fn screen_mouse_button_pressed_pre(
-        &self,
-        host: &dyn ClientHost,
-        event: &mut ScreenMouseButtonPressedPreEvent<'_>,
-    ) -> Flow {
-        if config_ui::pressed(host, event.screen, event.button, event.modifiers) {
-            Flow::Cancel
-        } else {
-            Flow::Continue
-        }
-    }
-
-    fn screen_mouse_button_released_pre(
-        &self,
-        host: &dyn ClientHost,
-        event: &mut ScreenMouseButtonReleasedPreEvent<'_>,
-    ) -> Flow {
-        if config_ui::released(host, event.screen) {
-            Flow::Cancel
-        } else {
-            Flow::Continue
-        }
-    }
-
-    fn screen_mouse_scrolled_pre(
-        &self,
-        host: &dyn ClientHost,
-        event: &mut ScreenMouseScrolledPreEvent<'_>,
-    ) -> Flow {
-        if config_ui::scrolled(host, event.screen, event.scroll, event.modifiers) {
-            Flow::Cancel
-        } else {
-            Flow::Continue
-        }
-    }
-
-    fn screen_key_pressed_pre(
-        &self,
-        host: &dyn ClientHost,
-        event: &mut ScreenKeyPressedPreEvent<'_>,
-    ) -> Flow {
-        if config_ui::key(host, event.screen, event.key, event.repeat, event.modifiers) {
-            Flow::Cancel
-        } else {
-            Flow::Continue
-        }
-    }
-
-    fn screen_char_typed_pre(
-        &self,
-        host: &dyn ClientHost,
-        event: &mut ScreenCharTypedPreEvent<'_>,
-    ) -> Flow {
-        if config_ui::typed(host, event.screen, event.c) {
-            Flow::Cancel
-        } else {
-            Flow::Continue
+    fn screen_init_post(&self, host: &dyn ClientHost, event: &mut ScreenInitPostEvent<'_>) {
+        if event.screen.mod_screen == Some(opts::ID) {
+            let [_, _, w, h] = event.screen.rect;
+            config_ui::init(host, [w, h], &mut *event.widgets);
         }
     }
 }

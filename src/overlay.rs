@@ -233,18 +233,11 @@ pub fn mod_name(h: &dyn ClientHost, ns: &str) -> String {
     if let Some(name) = registered {
         return name;
     }
-    match ns {
-        "minecraft" => "Minecraft".to_owned(),
-        "jade" => "Jade".to_owned(),
-        "ae2" => "Applied Energistics 2".to_owned(),
-        "ironfurnaces" => "Iron Furnaces".to_owned(),
-        "powah" => "Powah".to_owned(),
-        "apothic_spawners" => "Apothic Spawners".to_owned(),
-        "hostilenetworks" => "Hostile Neural Networks".to_owned(),
-        "enderio" => "Ender IO".to_owned(),
-        "tconstruct" => "Tinkers' Construct".to_owned(),
-        "elevatorid" => "Elevator Mod".to_owned(),
-        other => words(other),
+    // ModIdentification: the installed mod's own display name (`IModInfo.getDisplayName`), `Minecraft` for the game.
+    let mods = h.mods();
+    match mods.display_name(ns) {
+        Some(name) => name.to_owned(),
+        None => words(ns),
     }
 }
 
@@ -265,6 +258,22 @@ pub fn prop(state: &str, key: &str) -> Option<String> {
         .into_iter()
         .find(|(k, _)| k == key)
         .map(|(_, v)| v)
+}
+
+/// The item and components `Entity.getPickResult` gives for a tracked entity, read on the client.
+fn entity_pick(h: &dyn ClientHost, id: u32) -> Option<(String, Option<Compound>)> {
+    let stack = h.entity(id)?.pick_result(h)?;
+    let item = stack.item().id(h)?.to_owned();
+    (item != "minecraft:air" && gfx::item_key(h, &item).is_some())
+        .then(|| (item, api::stack_components(&stack)))
+}
+
+/// The item `BlockState.getCloneItemStack` gives the local player for the block at `pos`, read on the client.
+fn client_pick(h: &dyn ClientHost, pos: [i32; 3]) -> Option<String> {
+    let (player, _) = me(h)?;
+    let stack = player.clone_item_stack(h, level(h)?, pos, false)?;
+    let id = stack.item().id(h)?.to_owned();
+    (id != "minecraft:air").then_some(id)
 }
 
 /// The level this client shows.
@@ -527,8 +536,15 @@ pub fn look(h: &dyn ClientHost) -> Option<Seen> {
             eye[1] + dir[1] * total_reach,
             eye[2] + dir[2] * total_reach,
         ];
-        match level.clip(h, eye, to, ClipBlock::Outline, ClipFluid::None) {
-            Some(hit) if !hit.miss => {
+        match level.clip(
+            h,
+            eye,
+            to,
+            ClipBlock::Outline,
+            ClipFluid::None,
+            CollisionContext::Empty,
+        ) {
+            Ok(ClipOutcome::Hit(hit)) => {
                 block = state_at(h, level, hit.block).map(|(id, s)| Seen::Block {
                     pos: hit.block,
                     block: id.clone(),
@@ -539,11 +555,12 @@ pub fn look(h: &dyn ClientHost) -> Option<Seen> {
                     face: face_vec(hit.face),
                 });
             }
-            Some(_) => {
+            // A miss, or a ray that ran into an unloaded column: nothing is there to name.
+            Ok(ClipOutcome::Miss | ClipOutcome::Unloaded { .. }) => {
                 block = None;
             }
-            // LevelRef::clip returns None on blocks with dynamic shapes (sunrise-org/sunrise#5315).
-            None if !eye_mode || extra > 0.0 => {
+            // The ray could not run, or reached a dynamic shape the level cannot answer (sunrise-org/sunrise#5315).
+            Err(_) if !eye_mode || extra > 0.0 => {
                 if let Some(hit) = h.raycast(total_reach as f32) {
                     let p = [hit.block_x, hit.block_y, hit.block_z];
                     let point = [hit.x, hit.y, hit.z];
@@ -561,7 +578,9 @@ pub fn look(h: &dyn ClientHost) -> Option<Seen> {
                     }
                 }
             }
-            None => {}
+            Err(_) => {}
+            // `ClipOutcome` is non-exhaustive.
+            Ok(_) => {}
         }
     }
     let blocks_on = on(h, "display_blocks");
@@ -1422,8 +1441,7 @@ fn info_lines(
                 }
             }
             if on(h, "block_properties") {
-                // BlockPropertiesProvider. Fire's odds have no read in the mod API yet, so their lines are left out
-                // until it has one (jade-facts.md).
+                // BlockPropertiesProvider.
                 let f = crate::facts::fact(h, block).unwrap_or_default();
                 lines.push(Line::text(trf(
                     h,
@@ -1438,6 +1456,28 @@ fn info_lines(
                         "Explosion resistance: %s",
                         &[&format!("§f{}", trim2(f64::from(r)))],
                     )));
+                }
+                // FireBlock's odds for the state, as fire reads them (ignite from the top face, where it lights).
+                if let Some(level) = level(h)
+                    && let Some(bs) = h.block_state_id(&state)
+                    && let Ok((ignite, burn)) = level.fire_odds(h, *pos, bs, Direction::Up)
+                {
+                    if ignite > 0 {
+                        lines.push(Line::text(trf(
+                            h,
+                            "jade.block_ignite_odds",
+                            "Ignite odds: %s",
+                            &[&format!("§f{ignite}")],
+                        )));
+                    }
+                    if burn > 0 {
+                        lines.push(Line::text(trf(
+                            h,
+                            "jade.block_burn_odds",
+                            "Burn odds: %s",
+                            &[&format!("§f{burn}")],
+                        )));
+                    }
                 }
                 if let Some(v) = f.speed_factor.filter(|v| *v != 1.0) {
                     lines.push(Line::text(trf(
@@ -1743,6 +1783,8 @@ pub fn build(h: &dyn ClientHost, seen: &Seen) -> Option<BuiltBox> {
                             .map(|(_, item)| item.clone())
                     })
                     .filter(|item| gfx::item_key(h, item).is_some())
+                    // No answer from a server with Jade: the game's own pick-block stack, read here.
+                    .or_else(|| client_pick(h, *pos))
                     .or_else(|| block_item(h, block));
                     if item.is_none()
                         && let Some(fs) = h
@@ -1808,13 +1850,16 @@ pub fn build(h: &dyn ClientHost, seen: &Seen) -> Option<BuiltBox> {
                 .map_or("minecraft", |(n, _)| n)
                 .to_owned();
             let valid = !data.icon.is_empty() && gfx::item_key(h, &data.icon).is_some();
-            (
-                valid.then_some(data.icon),
-                valid.then_some(data.icon_components).flatten(),
-                title,
-                ns,
-                Some(data.kind),
-            )
+            let (icon, icon_components) = if valid {
+                (Some(data.icon), data.icon_components)
+            } else {
+                // `Entity.getPickResult`, read on this side when the server's icon is missing or unknown here.
+                match entity_pick(h, *id) {
+                    Some((icon, components)) => (Some(icon), components),
+                    None => (None, None),
+                }
+            };
+            (icon, icon_components, title, ns, Some(data.kind))
         }
     };
     let title = match seen {
